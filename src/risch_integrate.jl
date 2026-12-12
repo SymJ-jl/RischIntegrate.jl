@@ -1318,6 +1318,7 @@ struct ScaledRootSum
 end
 Base.show(io::IO, s::ScaledRootSum) = print(io, "(", s.factor, ")*", s.rs)
 rs_value(s::ScaledRootSum, xk::String, a) = term_value(s.factor, xk, a) * rs_value(s.rs, xk, a)
+rootsum_big(s::ScaledRootSum, xk::String, z, pv) = complex_check_big(s.factor, xk, z, pv) * rootsum_big(s.rs, xk, z, pv)
 rs_value_continuous(s::ScaledRootSum, xk::String, a::Real) = term_value(s.factor, xk, a) * rs_value_continuous(s.rs, xk, a)
 # the real part of factor·RootSum: Re(c R) = c Re(R) for a real factor c, but a factor of parameters is not real at
 # every parameter value (√(a/c)/√a at c < 0, the remainder ∫ 1/((d + e x + f x²)√(a + c x²)) of sample 929: c·Re(R) was

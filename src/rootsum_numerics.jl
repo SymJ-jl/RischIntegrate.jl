@@ -41,25 +41,28 @@ function Base.show(io::IO, F::IntegralWithRootSums)
     end
 end
 
-# all complex roots of a polynomial with complex coefficients (Aberth–Ehrlich iteration)
-function numeric_roots(cs::Vector{ComplexF64})
+# all complex roots of a polynomial with complex coefficients (Aberth–Ehrlich iteration); in ComplexF64, or in
+# Complex{BigFloat} for the answer check's retry (complex_check_big)
+function numeric_roots(cs::Vector{T}) where {T<:Union{ComplexF64,Complex{BigFloat}}}
+    R = real(T)
     n = length(cs) - 1
     cs = cs ./ cs[end]
     r = 1 + maximum(abs.(cs[1:n]))
-    zs = [r * cis(2π * (k + 0.25) / n) for k in 0:(n - 1)]
+    zs = [r * cis(2 * R(π) * (k + R(0.25)) / n) for k in 0:(n - 1)]
     pv(z) = foldr((c, acc) -> acc * z + c, cs)
-    dv(z) = foldr((c, acc) -> acc * z + c, [k * cs[k + 1] for k in 1:n]; init = 0.0im)
+    dv(z) = foldr((c, acc) -> acc * z + c, [k * cs[k + 1] for k in 1:n]; init = zero(T))
+    tol = T === ComplexF64 ? 1e-15 : 16 * eps(R)
     for _ in 1:500
-        δmax = 0.0
+        δmax = zero(R)
         for i in 1:n
             z = zs[i]
             w = pv(z) / dv(z)
-            s = sum(1 / (z - zs[j]) for j in 1:n if j != i; init = 0.0im)
+            s = sum(1 / (z - zs[j]) for j in 1:n if j != i; init = zero(T))
             δ = w / (1 - w * s)
             zs[i] = z - δ
             δmax = max(δmax, abs(δ))
         end
-        δmax < 1e-15 * r && break
+        δmax < tol * r && break
     end
     zs
 end
