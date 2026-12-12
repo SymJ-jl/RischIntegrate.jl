@@ -82,15 +82,42 @@ function complex_check_big(t, xk::String, z::Complex{BigFloat}, pv)
     haskey(pv, s) && return Complex{BigFloat}(pv[s])
     throw(RischError("cannot evaluate the leaf $t numerically"))
 end
+# real mode's RootSums (complex_real_first's ComplexRealRootSum) in Complex{BigFloat}: Σ α log W(α, x), principal
+# logarithms, the roots α by numeric_roots in BigFloat (their coefficients are expanded polynomials in the parameters,
+# powers of b c - a d up to the 12th in ∫ 1/(x^(7/2) (a + b x²) (c + d x²)³), whose Float64 values at the check's
+# parameters were mostly roundoff: F′ was O(1) off, the answer exact; 2026-12-12, sample 395). Other complex terms
+# (Ei, Si, …, the complex routes' RootSums) throw: no BigFloat method
+complex_rootsum_big(rs::ComplexRealRootSum, z, pv) = rootsum_big(rs.rs, rs.var, z, pv)
+complex_rootsum_big(rs, z, pv) = throw(RischError("no BigFloat method"))
+big_q(c::Q) = Complex{BigFloat}(big(numerator(c)) / big(denominator(c)))
+big_q(c::QI) = Complex{BigFloat}(big(numerator(c.re)) / big(denominator(c.re)), big(numerator(c.im)) / big(denominator(c.im)))
+big_q(c) = throw(RischError("no BigFloat method"))
+big_coeff(c, xk, z, pv) = c === nothing ? zero(Complex{BigFloat}) :
+    c isa Tuple ? big_coeff(c[1], xk, z, pv) + im * big_coeff(c[2], xk, z, pv) : complex_check_big(c, xk, z, pv)
+function rootsum_big(rs::TermRootSum, xk::String, z, pv)
+    pc = rs.pterms === nothing ? Complex{BigFloat}[big_q(c) for c in rs.poly.c] :
+         Complex{BigFloat}[complex_check_big(t, xk, z, pv) for t in rs.pterms]
+    vs = Complex{BigFloat}[big_coeff(c, xk, z, pv) for c in rs.coeffs]
+    sum((α * log(foldr((v, acc) -> acc * α + v, vs; init = zero(α))) for α in numeric_roots(pc)); init = zero(z))
+end
+function rootsum_big(rs::RootSum, xk::String, z, pv)
+    t = rs.arg === nothing ? z : complex_check_big(rs.arg, xk, z, pv)
+    W(α) = foldr((c, acc) -> acc * t + foldr((q, a) -> a * α + big_q(q), c.c; init = zero(α)), rs.W; init = zero(α))
+    sum((α * log(W(α)) for α in numeric_roots(Complex{BigFloat}[big_q(c) for c in rs.poly.c])); init = zero(z))
+end
+rootsum_big(rs, xk::String, z, pv) = throw(RischError("no BigFloat method"))
+complex_check_big_value(F::ComplexIntegralWithRootSums, xk::String, z, pv) =
+    complex_check_big(F.elementary, xk, z, pv) + sum((complex_rootsum_big(r, z, pv) for r in F.rootsums); init = zero(z))
+complex_check_big_value(F, xk::String, z, pv) = complex_check_big(F, xk, z, pv)
+
 # F′ = f at z in 256-bit arithmetic: the central difference with h = 10⁻³⁰ (error O(h²), roundoff 10⁻⁴⁷)
 function complex_check_big_ok(f, F, xk::String, z, pv)
-    F isa ComplexIntegralWithRootSums && return false
     try
         setprecision(BigFloat, 256) do
             zb = Complex{BigFloat}(z)
             h = big(10.0)^-30
             fv = complex_check_big(f, xk, zb, pv)
-            d = (complex_check_big(F, xk, zb + h, pv) - complex_check_big(F, xk, zb - h, pv)) / (2h)
+            d = (complex_check_big_value(F, xk, zb + h, pv) - complex_check_big_value(F, xk, zb - h, pv)) / (2h)
             isfinite(fv) && isfinite(d) && abs(d - fv) <= big(10.0)^-15 * max(1, abs(fv))
         end
     catch err

@@ -2362,6 +2362,24 @@ end
     end
 end
 
+@testset "complex mode: real mode's RootSums checked in BigFloat" begin
+    # (the RootSums' coefficients are expanded polynomials in the parameters, powers of b c - a d up to the 12th:
+    # in Float64 F′ is O(1) off at the check's parameters, in BigFloat exact; 2026-12-12, Rubi 7.2 refused)
+    f = :(1 / (x ^ (7 / 2) * (a + b * x ^ 2) * (c + d * x ^ 2) ^ 3))
+    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    @test F isa Risch.ComplexIntegralWithRootSums && all(r -> r isa Risch.ComplexRealRootSum, F.rootsums)
+    pv = Risch.complex_check_params(f, "x")
+    @test Risch.complex_check_big_ok(f, F, "x", 0.7 + 0.0im, pv)
+    # (a wrong answer still fails there: x/1000 more)
+    G = Risch.ComplexIntegralWithRootSums(:($(F.elementary) + x / 1000), F.rootsums, "x")
+    @test !Risch.complex_check_big_ok(f, G, "x", 0.7 + 0.0im, pv) && !Risch.complex_answer_ok_signs(f, G, "x")
+    # (Aberth's roots in BigFloat: x⁴ + 4 = 0, roots ±1 ± i)
+    setprecision(BigFloat, 256) do
+        rs = Risch.numeric_roots(Complex{BigFloat}[4, 0, 0, 0, 1])
+        @test all(r -> abs(r^4 + 4) < big(10.0)^-70, rs) && length(rs) == 4
+    end
+end
+
 @testset "complex mode: trigonometric functions as exponentials after the complex routes refuse" begin
     # (exact for every complex argument: (a + i a tan u)ⁿ cosᵐ u and the like become rational in exp(i u))
     for f in (:(cos(c + d * x) ^ 4 / (a + im * a * tan(c + d * x)) ^ 4), :(1 / (a + im * a * tan(c + d * x)) ^ 2),
