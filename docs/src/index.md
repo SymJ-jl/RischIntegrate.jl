@@ -5,7 +5,7 @@ Symbolic integration following Bronstein,
 for any symbolic term type that implements the
 [TermInterface.jl](https://github.com/JuliaSymbolics/TermInterface.jl) methods `iscall`,
 `operation` and `arguments`: [SymEngine.jl](https://github.com/symengine/SymEngine.jl),
-[SymJ.jl](https://github.com/jverzani/SymJ.jl),
+[SymJ.jl](https://github.com/SymJ-jl/SymJ.jl),
 [SymbolicUtils.jl](https://github.com/JuliaSymbolics/SymbolicUtils.jl),
 [Symbolics.jl](https://github.com/JuliaSymbolics/Symbolics.jl) (see [Usage](@ref)), [Giac.jl](https://github.com/JuliaGiac/Giac.jl), and Julia's `Expr`. All algebra is done with the package's own exact polynomial and rational-function types, and answers are rebuilt in the user's term type by calling operations as functions.
 

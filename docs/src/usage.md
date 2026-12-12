@@ -79,7 +79,7 @@ using RischIntegrate: integrate
 
 ### SymJ.jl
 
-Integration with [SymJ.jl](https://github.com/jverzani/SymJ.jl) is provided by SymJIntegrate, which uses RischIntegrate and SymJOSR for performing integration. SymJIntegrate's
+Integration with [SymJ.jl](https://github.com/SymJ-jl/SymJ.jl) is provided by SymJIntegrate, which uses RischIntegrate and SymJOSR for performing integration. SymJIntegrate's
 `integrate` method adds piecewise functions (`abs`, `sign`, `heaviside`), assumptions on the
 parameters (`assume = …`), and definite integrals split at the integrand's singular points. That interface is recommended, but RischIntegrate's `integrate` also works on SymJ terms:
 

@@ -8,7 +8,7 @@ Giac's own `integrate` for reference, on the 175 apostol problems of
 |---|---|---|
 | `symengine` | RischIntegrate (this package) | SymEngine |
 | `expr` | RischIntegrate | Julia `Expr` |
-| `symj` | RischIntegrate | [SymJ](https://github.com/jverzani/SymJ.jl) (its `main` branch) |
+| `symj` | RischIntegrate | [SymJ](https://github.com/SymJ-jl/SymJ.jl) (its `main` branch) |
 | `symbolicutils` | RischIntegrate | SymbolicUtils |
 | `giac` | RischIntegrate | [Giac.jl](https://github.com/s-celles/Giac.jl) |
 | `si_risch` | [SymbolicIntegration](https://github.com/JuliaSymbolics/SymbolicIntegration.jl), `RischMethod()` | Symbolics |
