@@ -983,11 +983,15 @@ end
                        ev(:(1/(x^3+x+1)+exp(a*x)*log(c+exp(a*x))/(c+exp(a*x))), z, -2, 0);
                        rtol = 5e-5, atol = 2e-6)
     end
-    for f in (:(exp(x)*log(exp(x))), :(exp(x)*log(-exp(x))),
-              :(exp(x)*log(1+exp(x))*log((1+exp(x))^2)))
+    for f in (:(exp(x)*log(exp(x))), :(exp(x)*log(-exp(x))))
         @test_throws Risch.RischNotImplemented Risch.risch_integrate(f, :x;
             build = Risch.expr_build, lift = identity, domain = :complex)
     end
+    # (answered since 2026-12-13: log(1 + eˣ) is not a logarithm of an exponential, and real mode's answer keeps
+    # log((1 + eˣ)²) - 2 log(1 + eˣ), locally constant, where it splits the logarithm)
+    f = :(exp(x)*log(1+exp(x))*log((1+exp(x))^2))
+    @test Risch.complex_answer_ok_signs(f, Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity,
+                                                                 domain = :complex), "x")
     # (exp(log w) = w for every w ≠ 0: answered since 2026-12-08 by the principal-power rewrite after the complex
     # routes refuse, x + exp(x) and (x + 1) log(1 + x) - x)
     for f in (:(exp(log(1+exp(x)))), :(log(1+exp(log(x)))))
@@ -1214,9 +1218,9 @@ end
     for f in (:(sqrt(1 + sqrt(x^2 + 1))), :(1/(sqrt(x) + sqrt(x+1))))
         @test dok(Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex), f, :x)
     end
+    # (answered since 2026-12-13: step LF's group with κ ∫ 1/(x + 2), κ = log(x² - 1) - log(x - 1) - log(x + 1))
     for f in (:(log(x^2 - 1)/(x + 2)),)
-        @test_throws Risch.RischNotImplemented Risch.risch_integrate(f, :x;
-            build = Risch.expr_build, lift = identity, domain = :complex)
+        @test dok(Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex), f, :x)
     end
     SymEngine.@vars x
     for f in (log(x^2 - 1)/(x + 2),)
@@ -1452,9 +1456,8 @@ end
     for f in (:(log(x)*log(-x)),)
         @test dok(Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex), f, :x)
     end
-    for f in (:(log(x^2-1)/(x+2)),)
-        @test_throws Risch.RischNotImplemented Risch.risch_integrate(f, :x;
-            build = Risch.expr_build, lift = identity, domain = :complex)
+    for f in (:(log(x^2-1)/(x+2)),)                    # (answered since 2026-12-13, as above)
+        @test dok(Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex), f, :x)
     end
     SymEngine.@vars x a b c d
     for f in (exp(x)/x, sin(x)/x, cos(x)/x, 1/log(x), log(x)/(x+1), exp(a*x+b)/(x-c),
@@ -2356,6 +2359,22 @@ end
         @test Risch.complex_answer_ok_signs(f, F, "x")
         @test !occursin("d ^ m", string(F))
     end
+end
+
+@testset "complex mode: real mode's dilogarithms in Rubi's form" begin
+    # (inside complex mode real mode writes a pair of complex poles as ρ (log v log(1 - v/K) + Li₂(v/K)) at K and K̄,
+    # every K so, and step LF's group with κ ∫ ρ/(x - c), κ = log u - Σ log(factors) ∈ 2πiℤ: the real forms merge
+    # logarithms, which holds for real x only; samples 11 and 2573. log(1 + eˣ) is not a logarithm of an exponential)
+    @test !Risch.has_log_of_exp(:(log(1 + exp(x)) / (1 + exp(2x)))) && Risch.has_log_of_exp(:(log(2 * exp(x))))
+    @test Risch.has_log_of_exp(:(log(exp(x) + exp(2x))))
+    for f in (:(log(1 + exp(x)) / (1 + exp(2x))), :((c + d * x) * (a + b * coth(e + f * x)) ^ 3),
+              :(x * coth(a + b * x)), :(log(1 + x) / (1 + x ^ 2)))
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test Risch.complex_answer_ok_signs(f, F, "x")
+    end
+    # (real mode itself keeps its real forms)
+    @test !occursin("sqrt(-1)", string(Risch.risch_integrate(:(log(1 + exp(x)) / (1 + exp(2x))), :x;
+                                                             build = Risch.expr_build, lift = identity)))
 end
 
 @testset "complex mode: real mode's answers with Ei, Si, Ci, Shi, Chi, li2, polylog" begin
