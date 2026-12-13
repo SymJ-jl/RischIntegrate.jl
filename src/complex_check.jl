@@ -16,7 +16,10 @@ complex_check_fn(n::Symbol) = n === :Ei ? complex_ei_n : n === :expinti ? comple
                               n in (:FresnelS, :fresnels) ? complex_fresnels : n in (:FresnelC, :fresnelc) ? complex_fresnelc :
                               n in (:cosint, :Ci) ? complex_cosint :
                               n in (:sinhint, :Shi) ? (z -> -im * complex_sinint(im * z)) :
-                              n in (:coshint, :Chi) ? complex_coshint : nothing
+                              n in (:coshint, :Chi) ? complex_coshint :
+                              # (erfc, which Base has no function of: an Expr integrand's erfc was a Symbol, and the check
+                              # refused every answer for it; 2026-12-13, samples 2928, 2929)
+                              n === :erfc ? erfc : nothing
 # (Chi z = γ + log z + ∫₀ᶻ (cosh t - 1)/t dt, principal log: Ci(i z) - iπ/2 for arg z ≤ π/2, and 2πi more for
 # π/2 < arg z ≤ π, where i z crosses Ci's cut; 2026-12-08, off by 2πi there before, 6e-12 against quadrature now)
 # (Ei(z), and Rubi's Ei(n, z) = Eₙ(z) = ∫₁^∞ e^(-z t)/tⁿ dt, step EN, by SpecialFunctions' expint(n, z), principal)

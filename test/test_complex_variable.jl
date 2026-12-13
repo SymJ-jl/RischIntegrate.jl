@@ -2313,6 +2313,20 @@ end
     end
 end
 
+@testset "complex mode: erfc and Ei(n, z) in the integrand" begin
+    # (erfc evaluated by the check, which refused every answer for it; Ei(n, z) = Eₙ(z) in the answer as E₁(z) =
+    # Ei(1, z), real mode's -Ei(-z) holding for z > 0 only: off by iπ at every complex point)
+    for f in (:(exp(c - b ^ 2 * x ^ 2) * erfc(b * x)), :(exp(c - b ^ 2 * x ^ 2) / erfc(b * x)),
+              :(Ei(1, a + b * x)), :((c + d * x) ^ 3 * Ei(2, a + b * x)), :(x * Ei(1, b * x)))
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test Risch.complex_answer_ok_signs(f, F, "x")
+    end
+    F = Risch.risch_integrate(:(Ei(1, a + b * x)), :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    @test occursin("Ei(1, ", string(F)) && !occursin("expinti", string(F))
+    @test Risch.ei_as_e1(:(x * expinti(-1 * (a + b * x)))) == :(x * (-1 * Ei(1, a + b * x)))
+    @test Risch.negate_expr(:(-a + 2b)) == :(a + -2b) && Risch.negate_expr(:(3x)) == :(-3x) && Risch.negate_expr(:u) == :(-1 * u)
+end
+
 @testset "complex mode: real mode's answers with Ei, Si, Ci, Shi, Chi, li2, polylog" begin
     # (after the complex routes refuse or prove the integral not elementary: real mode's answer, checked at every sign
     # pattern, as one ComplexSpecialTerm that evaluates those functions by their complex versions)
