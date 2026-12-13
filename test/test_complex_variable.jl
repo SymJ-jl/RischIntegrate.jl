@@ -572,15 +572,18 @@ end
 end
 
 @testset "integration domain policy" begin
-    # (a probe the two domains answer differently: real mode answers it, complex mode refuses it; atan(x)² until
-    # 2026-12-11, when complex mode began answering it, then the elliptic x/(√(1 + x) √(1 - x + x²)), until complex
-    # mode raised real mode's NotElementary for it)
-    probe = :(Ei(1, a + b * x))
+    # (a probe the two domains answer differently: real mode's RootSums are IntegralWithRootSums, complex mode's
+    # ComplexIntegralWithRootSums; until 2026-12-13 the probe was an integrand complex mode refused, but each such
+    # probe stopped being one as complex mode closed its gap with real mode)
+    probe = :(1 / (x^3 + x + 1))
+    in_domain(F) = F isa Risch.ComplexIntegralWithRootSums ? :complex :
+                   F isa Risch.IntegralWithRootSums ? :real : :other
+    probe_domain() = in_domain(Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity))
     @test Risch.CALL_DOMAIN[] === nothing
     @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = nothing)
     Base.ScopedValues.with(Risch.CALL_DOMAIN => :complex) do
         @test Risch.integration_domain(nothing) === :complex
-        @test_throws Risch.RischNotImplemented Risch.risch_integrate(probe, :x)
+        @test probe_domain() === :complex
         @test_throws Risch.RischNotImplemented Risch.integrate(1, (:x, 0, 1))
         @test_throws Risch.RischNotImplemented Risch.integrate_expr(:x, (:x, 0, 1))
         @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :real)
@@ -606,7 +609,7 @@ end
     function nested_build(op, args...)
         if isempty(observed)
             push!(observed, Risch.CALL_DOMAIN[])
-            @test_throws Risch.RischNotImplemented Risch.risch_integrate(probe, :x)
+            @test probe_domain() === :complex
             @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :real)
         end
         Risch.expr_build(op, args...)
@@ -617,15 +620,11 @@ end
         @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :complex)
         @test Risch.risch_integrate(:(sin(x)), :x; build = Risch.expr_build, lift = identity) isa Expr
     end
-    work(domain) = try
-        Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity, domain = domain)
-        :accepted
-    catch err
-        err isa Risch.RischNotImplemented || rethrow()
-        :refused
-    end
+    work(domain) = in_domain(Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity,
+                                                   domain = domain))
     tasks = [Threads.@spawn work(domain) for domain in repeat([:real, :complex], 8)]
-    @test fetch.(tasks) == repeat([:accepted, :refused], 8)
+    @test fetch.(tasks) == repeat([:real, :complex], 8)
+    @test probe_domain() === :real
     @test Risch.CALL_DOMAIN[] === nothing
 end
 
