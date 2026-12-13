@@ -57,6 +57,12 @@ function Base.:-(p::UPoly{T}, q::UPoly{T}) where {T}
     end
     UPoly{T}(r, Val(:fresh))
 end
+# coefficient types whose single operations can take seconds (rational functions and polynomials in parameters,
+# flat constants): products and exact quotients over them check the call's deadline once per row (2026-12-12:
+# real-first in ∫ (a + a sec(c + d x))ⁿ (e tan(c + d x))ᵐ ran 78 s past its deadline, in one resultant's products);
+# a constant of the type, so ℚ and ℚ(i) coefficients keep the loop as it was
+slow_coeff(::Type) = false
+slow_coeff(::Type{<:UPoly}) = true
 function Base.:*(p::UPoly{T}, q::UPoly{T}) where {T}
     (iszero(p) || iszero(q)) && return zero(p)
     z = zero(T)
@@ -64,6 +70,7 @@ function Base.:*(p::UPoly{T}, q::UPoly{T}) where {T}
     for i in eachindex(p.c)
         a = p.c[i]
         iszero(a) && continue                   # (nested coefficients are mostly zero)
+        slow_coeff(T) && check_deadline()
         for j in eachindex(q.c)
             b = q.c[j]
             iszero(b) && continue

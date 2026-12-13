@@ -2213,6 +2213,20 @@ end
     end
     @test_throws Risch.TimedOut Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity,
                                                       domain = :complex, timeout = 0.0)
+    # (the call's first real-first run gets REAL_FIRST_TIME[], later ones, nested complex calls on rewritten
+    # integrands, REAL_FIRST_LATER_TIME[]; each integrand's result is computed once per call, a copy returned after)
+    lims = Base.ScopedValues.with(Risch.CALL_STATE => Risch.CallState()) do
+        [Risch.real_first_timed(() -> Risch.call_state().limit) for _ in 1:3]
+    end
+    @test lims == [Risch.REAL_FIRST_TIME[], Risch.REAL_FIRST_LATER_TIME[], Risch.REAL_FIRST_LATER_TIME[]]
+    Base.ScopedValues.with(Risch.CALL_STATE => Risch.CallState()) do
+        n = Ref(0)
+        g() = (n[] += 1; :(x + 1))
+        a = Risch.real_first_cached(g, (:(1 + y), :x, true))
+        b = Risch.real_first_cached(g, (:(1 + y), :x, true))
+        c = Risch.real_first_cached(g, (:(2 + y), :x, true))
+        @test n[] == 2 && a == b == :(x + 1) && a !== b && c == :(x + 1)
+    end
     # (an error inside real mode is no answer: the complex routes decide)
     @test_throws Risch.RischNotImplemented Risch.risch_integrate(:(log(x - x)), :x; build = Risch.expr_build,
                                                                  lift = identity, domain = :complex)
