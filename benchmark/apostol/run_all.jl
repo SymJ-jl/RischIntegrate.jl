@@ -20,7 +20,7 @@ end
 # SymJ: the tip of its main branch, which env_symj is first updated to
 run(`julia --project=$(joinpath(HERE, "env_symj")) -e 'using Pkg; Pkg.update("SymJ")'`)
 symj = try
-    readchomp(`git ls-remote https://github.com/jverzani/SymJ.jl refs/heads/main`)[1:7] * " (main)"
+    readchomp(`git ls-remote https://github.com/SymJ-jl/SymJ.jl refs/heads/main`)[1:7] * " (main)"
 catch
     "unknown"
 end
