@@ -255,7 +255,39 @@ function integrand_form_candidates(f, F, xk::String)
         push!(out, :($κ * $F))
         G === F || push!(out, :($κ * $G))
     end
+    # (with Ei(n, z) in f: each Ei(v) of the answer as -E₁(-v), Ei(1, -v) as f writes it. Real mode writes Eₙ by
+    # E₁(z) = -Ei(-z), step EN, which holds for z > 0: off it the two differ by ±iπ, times a power of z in the answer;
+    # 2026-12-13, samples 2943 and 2944 off by iπ at every point)
+    if has_ei_order(f)
+        for H in (F, G)
+            E = ei_as_e1(H)
+            (E == H || any(==(E), out)) || push!(out, E)
+        end
+    end
     out
+end
+has_ei_order(t) = t isa Expr && ((t.head === :call && t.args[1] === :Ei && length(t.args) == 3) || any(has_ei_order, t.args))
+function ei_as_e1(t)
+    t isa Expr || return t
+    as = Any[ei_as_e1(a) for a in t.args]
+    (t.head === :call && as[1] in (:expinti, :Ei) && length(as) == 2) &&
+        return Expr(:call, :*, -1, Expr(:call, :Ei, 1, negate_expr(as[2])))
+    Expr(t.head, as...)
+end
+# -v, a sign folded into a leading numeric factor, a negation or each term of a sum
+function negate_expr(v)
+    (v isa Number && !(v isa Bool)) && return -v
+    if v isa Expr && v.head === :call
+        op, as = v.args[1], v.args[2:end]
+        if op === :* && length(as) >= 2 && as[1] isa Number && !(as[1] isa Bool)
+            isone(-as[1]) && return length(as) == 2 ? as[2] : Expr(:call, :*, as[2:end]...)
+            return Expr(:call, :*, -as[1], as[2:end]...)
+        end
+        (op === :- && length(as) == 1) && return as[1]
+        (op === :- && length(as) == 2) && return Expr(:call, :-, as[2], as[1])
+        op === :+ && return Expr(:call, :+, map(negate_expr, as)...)
+    end
+    Expr(:call, :*, -1, v)
 end
 any_log_x(t, xs) = t isa Expr && ((t.head === :call && t.args[1] === :log && length(t.args) == 2 && t.args[2] === xs) ||
                                   any(a -> any_log_x(a, xs), t.args))

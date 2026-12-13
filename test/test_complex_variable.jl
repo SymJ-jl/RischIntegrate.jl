@@ -572,15 +572,18 @@ end
 end
 
 @testset "integration domain policy" begin
-    # (a probe the two domains answer differently: real mode answers it, complex mode refuses it; atan(x)² until
-    # 2026-12-11, when complex mode began answering it, then the elliptic x/(√(1 + x) √(1 - x + x²)), until complex
-    # mode raised real mode's NotElementary for it)
-    probe = :(Ei(1, a + b * x))
+    # (a probe the two domains answer differently: real mode's RootSums are IntegralWithRootSums, complex mode's
+    # ComplexIntegralWithRootSums; until 2026-12-13 the probe was an integrand complex mode refused, but each such
+    # probe stopped being one as complex mode closed its gap with real mode)
+    probe = :(1 / (x^3 + x + 1))
+    in_domain(F) = F isa Risch.ComplexIntegralWithRootSums ? :complex :
+                   F isa Risch.IntegralWithRootSums ? :real : :other
+    probe_domain() = in_domain(Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity))
     @test Risch.CALL_DOMAIN[] === nothing
     @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = nothing)
     Base.ScopedValues.with(Risch.CALL_DOMAIN => :complex) do
         @test Risch.integration_domain(nothing) === :complex
-        @test_throws Risch.RischNotImplemented Risch.risch_integrate(probe, :x)
+        @test probe_domain() === :complex
         @test_throws Risch.RischNotImplemented Risch.integrate(1, (:x, 0, 1))
         @test_throws Risch.RischNotImplemented Risch.integrate_expr(:x, (:x, 0, 1))
         @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :real)
@@ -606,7 +609,7 @@ end
     function nested_build(op, args...)
         if isempty(observed)
             push!(observed, Risch.CALL_DOMAIN[])
-            @test_throws Risch.RischNotImplemented Risch.risch_integrate(probe, :x)
+            @test probe_domain() === :complex
             @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :real)
         end
         Risch.expr_build(op, args...)
@@ -617,15 +620,11 @@ end
         @test_throws ArgumentError Risch.risch_integrate(:x, :x; domain = :complex)
         @test Risch.risch_integrate(:(sin(x)), :x; build = Risch.expr_build, lift = identity) isa Expr
     end
-    work(domain) = try
-        Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity, domain = domain)
-        :accepted
-    catch err
-        err isa Risch.RischNotImplemented || rethrow()
-        :refused
-    end
+    work(domain) = in_domain(Risch.risch_integrate(probe, :x; build = Risch.expr_build, lift = identity,
+                                                   domain = domain))
     tasks = [Threads.@spawn work(domain) for domain in repeat([:real, :complex], 8)]
-    @test fetch.(tasks) == repeat([:accepted, :refused], 8)
+    @test fetch.(tasks) == repeat([:real, :complex], 8)
+    @test probe_domain() === :real
     @test Risch.CALL_DOMAIN[] === nothing
 end
 
@@ -2333,6 +2332,20 @@ end
         F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
         @test Risch.complex_answer_ok_signs(f, F, "x")
     end
+end
+
+@testset "complex mode: erfc and Ei(n, z) in the integrand" begin
+    # (erfc evaluated by the check, which refused every answer for it; Ei(n, z) = Eₙ(z) in the answer as E₁(z) =
+    # Ei(1, z), real mode's -Ei(-z) holding for z > 0 only: off by iπ at every complex point)
+    for f in (:(exp(c - b ^ 2 * x ^ 2) * erfc(b * x)), :(exp(c - b ^ 2 * x ^ 2) / erfc(b * x)),
+              :(Ei(1, a + b * x)), :((c + d * x) ^ 3 * Ei(2, a + b * x)), :(x * Ei(1, b * x)))
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test Risch.complex_answer_ok_signs(f, F, "x")
+    end
+    F = Risch.risch_integrate(:(Ei(1, a + b * x)), :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    @test occursin("Ei(1, ", string(F)) && !occursin("expinti", string(F))
+    @test Risch.ei_as_e1(:(x * expinti(-1 * (a + b * x)))) == :(x * (-1 * Ei(1, a + b * x)))
+    @test Risch.negate_expr(:(-a + 2b)) == :(a + -2b) && Risch.negate_expr(:(3x)) == :(-3x) && Risch.negate_expr(:u) == :(-1 * u)
 end
 
 @testset "complex mode: real mode's answers with Ei, Si, Ci, Shi, Chi, li2, polylog" begin
