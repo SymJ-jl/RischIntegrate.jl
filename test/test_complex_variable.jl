@@ -2430,6 +2430,27 @@ end
     @test occursin("polylog", string(F))
 end
 
+@testset "complex mode: real mode's ₂F₁ term times √A √B/√(A B)" begin
+    # (real mode writes √(1 + x) √(1 - x + x²) as √(1 + x³), its ₂F₁ term then the answer for x > -1: times the locally
+    # constant κ = ±1 for every complex x; sample 902. A ₂F₁ answer, so only with HYP_ANSWERS, which the suite turns off)
+    f = :(x / (sqrt(1 + x) * sqrt((1 - x) + x ^ 2)))
+    @test Risch.radical_product_factor(f, "x") == :((sqrt(1 + x) * sqrt((1 - x) + x ^ 2)) / sqrt((1 + x) * ((1 - x) + x ^ 2)))
+    @test Risch.radical_product_factor(:(1 / sqrt(1 + x ^ 3)), "x") === nothing
+    hyp = Risch.HYP_ANSWERS[]
+    try
+        Risch.HYP_ANSWERS[] = true
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test F isa Risch.ComplexIntegralWithRootSums && Risch.complex_answer_ok_signs(f, F, "x")
+        z, h = -1.3 + 0.4im, 1e-6
+        @test isapprox((F(z + h) - F(z - h)) / 2h, z / (sqrt(1 + z) * sqrt(1 - z + z ^ 2)); rtol = 1e-6)
+        Risch.HYP_ANSWERS[] = false
+        @test_throws Risch.NotElementary Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity,
+                                                               domain = :complex)
+    finally
+        Risch.HYP_ANSWERS[] = hyp
+    end
+end
+
 @testset "complex mode: real mode's RootSums checked in BigFloat" begin
     # (the RootSums' coefficients are expanded polynomials in the parameters, powers of b c - a d up to the 12th:
     # in Float64 F′ is O(1) off at the check's parameters, in BigFloat exact; 2026-12-12, Rubi 7.2 refused)
