@@ -2156,12 +2156,19 @@ collect_hyp_args(t, acc = Any[]) = (t isa Expr && (t.head === :call && t.args[1]
     @test t(:(_₂F₁(-1 * ($h * (-1 * $s)) + $h, 1, 2, z))) == :(_₂F₁(9 / 4, 1, 2, z))
     @test t(:(4 / 2 * x)) == :(2x) && t(:(1 / 2)) == :(1 / 2) && t(:($h - $(3 // 2))) == -1
     @test t(:(x / 0)) == :(x / 0)
-    # (the answer for sample 1328 evaluates where its _₂F₁ argument is near 1)
-    f = :((a + a * sin(c + d * x)) ^ 2 / (e * cos(c + d * x)) ^ (7 / 2))
-    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
-    @test !occursin("//", sprint(show, collect_hyp_args(F)))
-    v = Core.eval(Risch, :(let a = 1.13, c = 2.13, d = 3.13, e = 4.13, x = -1.3 - 0.7im; $F end))
-    @test isfinite(v)
+    # (the answer for sample 1328 evaluates where its _₂F₁ argument is near 1; a ₂F₁ answer, so only with HYP_ANSWERS,
+    # which the suite turns off)
+    hyp = Risch.HYP_ANSWERS[]
+    try
+        Risch.HYP_ANSWERS[] = true
+        f = :((a + a * sin(c + d * x)) ^ 2 / (e * cos(c + d * x)) ^ (7 / 2))
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test !occursin("//", sprint(show, collect_hyp_args(F)))
+        v = Core.eval(Risch, :(let a = 1.13, c = 2.13, d = 3.13, e = 4.13, x = -1.3 - 0.7im; $F end))
+        @test isfinite(v)
+    finally
+        Risch.HYP_ANSWERS[] = hyp
+    end
 end
 
 
