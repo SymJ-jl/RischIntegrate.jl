@@ -88,6 +88,10 @@ end
 # parameters were mostly roundoff: F′ was O(1) off, the answer exact; 2026-12-12, sample 395). Other complex terms
 # (Ei, Si, …, the complex routes' RootSums) throw: no BigFloat method
 complex_rootsum_big(rs::ComplexRealRootSum, z, pv) = rootsum_big(rs.rs, rs.var, z, pv)
+# (real mode's answer with li2, polylog, …, one term of its own: in BigFloat as any Expr answer, the functions without a
+# BigFloat method throwing; 2026-12-13, sample 1218: a polylog answer whose coefficients cancel to 10⁻⁴ in Float64
+# passed as an Expr and failed once wrapped)
+complex_rootsum_big(rs::ComplexSpecialTerm, z, pv) = complex_check_big(rs.t, rs.var, z, pv)
 complex_rootsum_big(rs, z, pv) = throw(RischError("no BigFloat method"))
 big_q(c::Q) = Complex{BigFloat}(big(numerator(c)) / big(denominator(c)))
 big_q(c::QI) = Complex{BigFloat}(big(numerator(c.re)) / big(denominator(c.re)), big(numerator(c.im)) / big(denominator(c.im)))
