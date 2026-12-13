@@ -5,6 +5,7 @@ struct CF{B}
     val::B
     f::Union{Nothing,Frac{UPoly{CF{B}}}}
 end
+slow_coeff(::Type{<:CF}) = true
 
 const CFFrac{B} = Frac{UPoly{CF{B}}}
 const TField = Union{Frac,CF}                   # (dispatch: a constant field with generators, either kind)

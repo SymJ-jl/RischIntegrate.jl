@@ -5432,9 +5432,11 @@ end
     @test !(TimedOut <: Risch.NotElementary) && !(TimedOut <: Risch.RischNotImplemented)
     @test occursin("time limit of 1.5 s", sprint(showerror, TimedOut(1.5)))
     @test any(m -> :timeout in Base.kwarg_decl(m), methods(Risch.risch_integrate))
-    # a call that would run for minutes (sample 1414; 2132's one gcd ran 55 s past a 2 s limit before the loop checks)
+    # a call that would run for minutes (sample 1414; 2132's one gcd ran 55 s past a 2 s limit before the loop checks;
+    # 2016's resultant 78 s past a 20 s limit in its products over parameter fields, before slow_coeff's checks)
     for g in (:(1 / ((a + b * sin(e + f * x)) ^ (3 / 2) * (c + d * sin(e + f * x)) ^ (5 / 2))),
-              :(cos(c + d * x) ^ (3 / 2) * (a + b * sec(c + d * x)) ^ 4 * (A + B * sec(c + d * x) + C * sec(c + d * x) ^ 2)))
+              :(cos(c + d * x) ^ (3 / 2) * (a + b * sec(c + d * x)) ^ 4 * (A + B * sec(c + d * x) + C * sec(c + d * x) ^ 2)),
+              :((a + a * sec(c + d * x)) ^ n * (e * tan(c + d * x)) ^ m))
         # (the first call compiles its routes, and compilation counts toward the limit and is not interrupted: 21.7 s on
         # CI's macOS runner; without a limit these run past 120 s. The second call, compiled, stops near the limit)
         t = @elapsed r = try Risch.risch_integrate(g, :x; build = build, lift = identity, timeout = 1.0) catch e; e end

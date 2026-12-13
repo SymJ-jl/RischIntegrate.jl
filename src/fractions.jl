@@ -5,6 +5,7 @@ struct Frac{P}
     num::P
     den::P
 end
+slow_coeff(::Type{<:Frac}) = true
 
 function frac(n::P, d::P) where {P<:UPoly}
     iszero(d) && throw(DivideError())
@@ -193,6 +194,7 @@ function exquo(a::UPoly{S}, b::UPoly{S}) where {S}
     q = fill(zero(S), n)
     for k in n:-1:1
         iszero(r[k + db]) && continue
+        slow_coeff(S) && check_deadline()
         coef = exdiv(r[k + db], lb)
         q[k] = coef
         for j in 0:db

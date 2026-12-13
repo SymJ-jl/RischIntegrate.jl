@@ -56,9 +56,13 @@ function complex_real_first(f, x; build, lift, verify::Bool, fallback::Bool = fa
     # skip that build)
     (f isa Expr && build !== nothing && build !== expr_build) && return nothing
     real_answer(fe, xs) = try
-        F = real_first_timed() do
-            Base.ScopedValues.with(CALL_DOMAIN => :real, REAL_FIRST_CALL => true) do
-                risch_integrate(fe, xs; build = expr_build, lift = identity, verify = verify)
+        # (once per integrand in a call: the fallback pass and nested complex calls reuse the answer, or the
+        # timeout, real_first_cached below)
+        F = real_first_cached((fe, xs, verify)) do
+            real_first_timed() do
+                Base.ScopedValues.with(CALL_DOMAIN => :real, REAL_FIRST_CALL => true) do
+                    risch_integrate(fe, xs; build = expr_build, lift = identity, verify = verify)
+                end
             end
         end
         F === nothing && return nothing
@@ -289,14 +293,21 @@ end
 # nothing, and the complex routes go on (2026-12-07: a radical integrand of the tests with parameters spent hours of
 # real mode in a resultant over a field of parameters; 30 s since 2026-12-08: at 20 s a dozen of the 2990 sample's
 # answers, 10-20 s alone, were refused under load)
-const REAL_FIRST_TIME = Ref(30.0)
+# (60 s for the call's first run, REAL_FIRST_LATER_TIME[] = 30 s for the later ones, the complex routes' nested calls on
+# rewritten integrands (trigonometric functions as exponentials, …): 2026-12-12, at 60 s for every run the 2990 sample
+# gained 5 answers (real mode 33-43 s under load), and two dozen refusals with a nested run took twice as long, 60 s
+# → 120 s)
+const REAL_FIRST_TIME = Ref(60.0)
+const REAL_FIRST_LATER_TIME = Ref(30.0)
 function real_first_timed(g)
     s = call_state()
     old, oldlimit = s.deadline, s.limit
-    cap = time_ns() + round(UInt64, 1e9 * REAL_FIRST_TIME[])
+    lim = s.rf_calls == 0 ? REAL_FIRST_TIME[] : min(REAL_FIRST_TIME[], REAL_FIRST_LATER_TIME[])
+    s.rf_calls += 1
+    cap = time_ns() + round(UInt64, 1e9 * lim)
     inner = cap < old
     if inner
-        s.deadline, s.limit = cap, REAL_FIRST_TIME[]
+        s.deadline, s.limit = cap, lim
     end
     try
         g()
@@ -307,6 +318,18 @@ function real_first_timed(g)
     finally
         s.deadline, s.limit = old, oldlimit
     end
+end
+
+# real-first's result for an integrand (`key`: integrand, variable, verify) once per call: complex mode's fallback pass
+# ran real mode again after the complex routes refused, and nested complex calls can meet the same integrand
+# (2026-12-12: with the first run's 60 s, the fallback's 30 s would refuse what the first run answered in 45)
+function real_first_cached(g, key)
+    s = call_state()
+    s.rf_cache === nothing && (s.rf_cache = Dict{Any,Any}())
+    haskey(s.rf_cache, key) && return deepcopy(s.rf_cache[key])
+    v = g()
+    s.rf_cache[key] = v
+    v
 end
 # (elementary only: the complex routes write Gaussians with erfi throughout, and their answer object evaluates the
 # pair of sin(x²) without the cancellation of two erf terms near 0)
