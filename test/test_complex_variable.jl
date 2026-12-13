@@ -2134,6 +2134,8 @@ end
 end
 
 # the tidy pass on Expr answers of domain = :complex (complex_output.jl)
+collect_hyp_args(t, acc = Any[]) = (t isa Expr && (t.head === :call && t.args[1] === :_₂F₁ ? append!(acc, t.args[2:4]) :
+                                                   foreach(a -> collect_hyp_args(a, acc), t.args)); acc)
 @testset "complex answer tidy pass" begin
     t = Risch.tidy_complex_answer
     @test t(:(x + 0)) == :x
@@ -2147,6 +2149,19 @@ end
     @test t(:(log(-2))) == :(log(2) + im * π)
     @test t(:(sqrt(a + $z0))) == :(sqrt(a + $z0))      # (kept: √a at a < 0)
     @test Core.eval(@__MODULE__, :(let a = -2.0; $(t(:(sqrt(a + $z0)))) end)) ≈ im * sqrt(2)
+    # (exact arithmetic of literals folded, as real mode's own tidy pass does; a Rational parameter of _₂F₁ as a
+    # quotient: HypergeometricFunctions' _₂F₁ throws on Rational parameters near z = 1, sample 1328)
+    h, s = 1 // 2, 7 // 2                               # (Rational literals, as the answers hold them)
+    @test t(:(u ^ (-1 * $s + -1))) == :(u ^ $(-9 // 2))
+    @test t(:(_₂F₁(-1 * ($h * (-1 * $s)) + $h, 1, 2, z))) == :(_₂F₁(9 / 4, 1, 2, z))
+    @test t(:(4 / 2 * x)) == :(2x) && t(:(1 / 2)) == :(1 / 2) && t(:($h - $(3 // 2))) == -1
+    @test t(:(x / 0)) == :(x / 0)
+    # (the answer for sample 1328 evaluates where its _₂F₁ argument is near 1)
+    f = :((a + a * sin(c + d * x)) ^ 2 / (e * cos(c + d * x)) ^ (7 / 2))
+    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    @test !occursin("//", sprint(show, collect_hyp_args(F)))
+    v = Core.eval(Risch, :(let a = 1.13, c = 2.13, d = 3.13, e = 4.13, x = -1.3 - 0.7im; $F end))
+    @test isfinite(v)
 end
 
 

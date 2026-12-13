@@ -399,12 +399,38 @@ isone_lit(t) = t isa Number && isone(t)
 # of numbers, which then stays complex)
 iszero_real(t) = t isa Real && iszero(t)
 lit(t) = t
+# exact arithmetic of Integer and Rational literals, folded (else nothing): real mode's answer, run inside the call,
+# is not tidied by real mode's own outermost pass (expr_tidy.jl), and HypergeometricFunctions' _₂F₁ throws on a
+# Rational parameter for z near 1 (2026-12-13, sample 1328: _₂F₁(-1 * (1//2 * (-1 * 7//2)) + 1//2, …), real mode
+# writes _₂F₁(9 / 4, …)). A quotient of integers that is not one is kept, as the quotient _₂F₁ is given below.
+isexact_lit(t) = t isa Union{Integer,Rational} && !(t isa Bool)
+function fold_exact(op, as)
+    all(isexact_lit, as) || return nothing
+    neg(a) = tidy_fold_rat(:*, -1, a)
+    v = if op === :*
+        foldl((c, a) -> c === nothing ? nothing : tidy_fold_rat(:*, c, a), as[2:end]; init = as[1])
+    elseif op === :- && length(as) == 1
+        neg(as[1])
+    elseif op === :- && length(as) == 2
+        b = neg(as[2])
+        b === nothing ? nothing : tidy_fold_rat(:+, as[1], b)
+    elseif op === :/ && length(as) == 2 && !iszero(as[2]) &&
+           !(as[1] isa Integer && as[2] isa Integer && !iszero(rem(as[1], as[2])))
+        r = try 1 // as[2] catch e; e isa OverflowError ? nothing : rethrow() end
+        r === nothing ? nothing : tidy_fold_rat(:*, as[1], r)
+    else
+        nothing
+    end
+    v === nothing ? nothing : tidy_lit(v)
+end
 
 function tidy_complex_expr(t)
     t isa Expr || return lit(t)
     (t.head === :call && !isempty(t.args)) || return Expr(t.head, map(tidy_complex_expr, t.args)...)
     op = t.args[1]
     as = Any[tidy_complex_expr(a) for a in t.args[2:end]]
+    v = fold_exact(op, as)
+    v === nothing || return v
     if op === :+
         all(a -> a isa Number, as) && return sum(as)
         as = Any[a for a in as if !iszero_real(a)]
@@ -453,6 +479,9 @@ function tidy_complex_expr(t)
         (c isa Real && c < 0) && return tidy_complex_expr(Expr(:call, :+, Expr(:call, :log, -c), Expr(:call, :*, :im, :π)))
     elseif op === :exp && length(as) == 1
         iszero_lit(as[1]) && return 1
+    elseif op === :_₂F₁
+        # (a Rational parameter as a quotient, 9/4 for 9//4, as real mode writes it: see fold_exact)
+        as = Any[(a isa Rational && !isone(denominator(a))) ? Expr(:call, :/, numerator(a), denominator(a)) : a for a in as]
     end
     Expr(:call, op, as...)
 end
