@@ -2421,6 +2421,15 @@ end
     end
 end
 
+@testset "complex mode: real mode's polylog answer checked in BigFloat" begin
+    # (one ComplexSpecialTerm, its Float64 derivative 10⁻⁴ off from cancelling coefficients: the BigFloat retry takes it
+    # as it takes the same answer as an Expr; sample 1218)
+    f = :((A + B * log(e * ((a + b * x) / (c + d * x)) ^ n)) ^ 2 / (f + g * x) ^ 4)
+    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    @test F isa Risch.ComplexIntegralWithRootSums && any(r -> r isa Risch.ComplexSpecialTerm, F.rootsums)
+    @test occursin("polylog", string(F))
+end
+
 @testset "complex mode: real mode's RootSums checked in BigFloat" begin
     # (the RootSums' coefficients are expanded polynomials in the parameters, powers of b c - a d up to the 12th:
     # in Float64 F′ is O(1) off at the check's parameters, in BigFloat exact; 2026-12-12, Rubi 7.2 refused)
