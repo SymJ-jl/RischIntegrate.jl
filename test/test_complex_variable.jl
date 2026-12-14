@@ -2424,8 +2424,15 @@ end
 @testset "complex mode: real mode's polylog answer checked in BigFloat" begin
     # (one ComplexSpecialTerm, its Float64 derivative 10⁻⁴ off from cancelling coefficients: the BigFloat retry takes it
     # as it takes the same answer as an Expr; sample 1218)
+    # (real-first takes ~17 s here, past its limits on a slow CI runner: the limits raised for this test)
     f = :((A + B * log(e * ((a + b * x) / (c + d * x)) ^ n)) ^ 2 / (f + g * x) ^ 4)
-    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    lim, later = Risch.REAL_FIRST_TIME[], Risch.REAL_FIRST_LATER_TIME[]
+    F = try
+        Risch.REAL_FIRST_TIME[] = Risch.REAL_FIRST_LATER_TIME[] = 600.0
+        Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    finally
+        Risch.REAL_FIRST_TIME[], Risch.REAL_FIRST_LATER_TIME[] = lim, later
+    end
     @test F isa Risch.ComplexIntegralWithRootSums && any(r -> r isa Risch.ComplexSpecialTerm, F.rootsums)
     @test occursin("polylog", string(F))
 end
