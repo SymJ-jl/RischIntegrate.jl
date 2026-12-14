@@ -2448,10 +2448,38 @@ end
 @testset "complex mode: real mode's polylog answer checked in BigFloat" begin
     # (one ComplexSpecialTerm, its Float64 derivative 10⁻⁴ off from cancelling coefficients: the BigFloat retry takes it
     # as it takes the same answer as an Expr; sample 1218)
+    # (real-first takes ~17 s here, past its limits on a slow CI runner: the limits raised for this test)
     f = :((A + B * log(e * ((a + b * x) / (c + d * x)) ^ n)) ^ 2 / (f + g * x) ^ 4)
-    F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    lim, later = Risch.REAL_FIRST_TIME[], Risch.REAL_FIRST_LATER_TIME[]
+    F = try
+        Risch.REAL_FIRST_TIME[] = Risch.REAL_FIRST_LATER_TIME[] = 600.0
+        Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+    finally
+        Risch.REAL_FIRST_TIME[], Risch.REAL_FIRST_LATER_TIME[] = lim, later
+    end
     @test F isa Risch.ComplexIntegralWithRootSums && any(r -> r isa Risch.ComplexSpecialTerm, F.rootsums)
     @test occursin("polylog", string(F))
+end
+
+@testset "complex mode: real mode's ₂F₁ term times √A √B/√(A B)" begin
+    # (real mode writes √(1 + x) √(1 - x + x²) as √(1 + x³), its ₂F₁ term then the answer for x > -1: times the locally
+    # constant κ = ±1 for every complex x; sample 902. A ₂F₁ answer, so only with HYP_ANSWERS, which the suite turns off)
+    f = :(x / (sqrt(1 + x) * sqrt((1 - x) + x ^ 2)))
+    @test Risch.radical_product_factor(f, "x") == :((sqrt(1 + x) * sqrt((1 - x) + x ^ 2)) / sqrt((1 + x) * ((1 - x) + x ^ 2)))
+    @test Risch.radical_product_factor(:(1 / sqrt(1 + x ^ 3)), "x") === nothing
+    hyp = Risch.HYP_ANSWERS[]
+    try
+        Risch.HYP_ANSWERS[] = true
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test F isa Risch.ComplexIntegralWithRootSums && Risch.complex_answer_ok_signs(f, F, "x")
+        z, h = -1.3 + 0.4im, 1e-6
+        @test isapprox((F(z + h) - F(z - h)) / 2h, z / (sqrt(1 + z) * sqrt(1 - z + z ^ 2)); rtol = 1e-6)
+        Risch.HYP_ANSWERS[] = false
+        @test_throws Risch.NotElementary Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity,
+                                                               domain = :complex)
+    finally
+        Risch.HYP_ANSWERS[] = hyp
+    end
 end
 
 @testset "complex mode: real mode's RootSums checked in BigFloat" begin

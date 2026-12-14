@@ -100,6 +100,14 @@ function complex_real_first(f, x; build, lift, verify::Bool, fallback::Bool = fa
             el = F.elementary
             real_first_output(el) || (push!(rsl, ComplexSpecialTerm(el, xk)); el = 0)
             G = ComplexIntegralWithRootSums(el, rsl, xk, nothing)
+            complex_answer_ok_signs(fe, G, xk) && return G
+            # (or times κ = √A₁ ⋯ √Aₖ/√(A₁ ⋯ Aₖ) = ±1, locally constant, from the integrand's square roots: real mode
+            # writes √A √B as √(A B), which holds where A, B > 0; 2026-12-13, sample 902, x/(√(1 + x) √(1 - x + x²))
+            # as a ₂F₁ of -x³ for x/√(1 + x³))
+            κ = radical_product_factor(fe, xk)
+            κ === nothing && return nothing
+            G = ComplexIntegralWithRootSums(iszero_lit(el) ? 0 : :($κ * $el),
+                                            Any[ScaledComplexRootSum(κ, r, xk) for r in rsl], xk, nothing)
             return complex_answer_ok_signs(fe, G, xk) ? G : nothing
         end
         # (erf and erfi, Ei, Si, Ci, li2 and polylog with `fallback` only, after the complex routes refused, which write
@@ -300,6 +308,24 @@ function negate_expr(v)
         op === :+ && return Expr(:call, :+, map(negate_expr, as)...)
     end
     Expr(:call, :*, -1, v)
+end
+# κ = √A₁ ⋯ √Aₖ/√(A₁ ⋯ Aₖ) for the distinct radicands Aᵢ with x of the square roots of f (k ≥ 2), else nothing: κ² = 1,
+# so κ = ±1 on each region of x between the cuts
+function radical_product_factor(f, xk::String)
+    xs = Symbol(xk)
+    hasx(u) = u === xs || (u isa Expr && any(hasx, u.args))
+    As = Any[]
+    function walk(t)
+        t isa Expr || return
+        A = (t.head === :call && t.args[1] === :sqrt && length(t.args) == 2) ? t.args[2] :
+            (t.head === :call && t.args[1] === :^ && length(t.args) == 3 && t.args[3] isa Rational &&
+             denominator(t.args[3]) == 2) ? t.args[2] : nothing
+        (A !== nothing && hasx(A) && !any(==(A), As)) && push!(As, A)
+        foreach(walk, t.args)
+    end
+    walk(f)
+    length(As) >= 2 || return nothing
+    :($(Expr(:call, :*, (:(sqrt($A)) for A in As)...)) / sqrt($(Expr(:call, :*, As...))))
 end
 any_log_x(t, xs) = t isa Expr && ((t.head === :call && t.args[1] === :log && length(t.args) == 2 && t.args[2] === xs) ||
                                   any(a -> any_log_x(a, xs), t.args))
