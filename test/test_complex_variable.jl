@@ -1222,8 +1222,13 @@ end
     for f in (:(log(x^2 - 1)/(x + 2)),)
         @test dok(Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex), f, :x)
     end
+    # (SymEngine: the answer's li2 is built by PolyLog.li2(::SymEngine.Basic), which test_integrate.jl defines; without
+    # it the answer cannot be written in SymEngine and complex mode refuses)
     SymEngine.@vars x
-    for f in (log(x^2 - 1)/(x + 2),)
+    f = log(x^2 - 1)/(x + 2)
+    if hasmethod(Risch.li2, Tuple{SymEngine.Basic})
+        @test dok(Meta.parse(string(Risch.integrate(f, x; domain = :complex))), :(log(x^2 - 1)/(x + 2)), :x)
+    else
         @test_throws Risch.RischNotImplemented Risch.integrate(f, x; domain = :complex)
     end
 end
