@@ -17,7 +17,7 @@ The time to compute the first integral in a session can take a while. The packag
 using Latexify, SymEngine, SymbolicUtils
 for T in (SymEngine.Basic, SymbolicUtils.BasicSymbolic)
     @eval Base.show(io::IO, ::MIME"text/latex", ex::$T) =
-        print(io, latexify(replace(string(ex), r"\b[A-Za-z]\w*\." => ""); cdot = false))   # SpecialFunctions.erf → erf
+        print(io, latexify(replace(string(ex), r"\b[A-Za-z]\w*\." => ""); mult_symbol = ""))   # SpecialFunctions.erf → erf
 end
 ```
 
