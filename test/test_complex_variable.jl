@@ -2348,6 +2348,16 @@ end
     @test Risch.negate_expr(:(-a + 2b)) == :(a + -2b) && Risch.negate_expr(:(3x)) == :(-3x) && Risch.negate_expr(:u) == :(-1 * u)
 end
 
+@testset "complex mode: (d x)^m with a + b log(c xⁿ), the constant of the substitution" begin
+    # (real mode's step for w = log(c xⁿ) writes (d x)^m as K e^(m w/n): K = (d x)^m e^(-m w/n), not d^m (x e^(-w/n))^m,
+    # which is K for d, x > 0 only, so that complex mode refused the answer at every other sign pattern; sample 1187)
+    for f in (:((d * x) ^ m / (a + b * log(c * x ^ n)) ^ 3), :((d * x) ^ m / (a + b * log(c * x ^ n)) ^ 2))
+        F = Risch.risch_integrate(f, :x; build = Risch.expr_build, lift = identity, domain = :complex)
+        @test Risch.complex_answer_ok_signs(f, F, "x")
+        @test !occursin("d ^ m", string(F))
+    end
+end
+
 @testset "complex mode: real mode's answers with Ei, Si, Ci, Shi, Chi, li2, polylog" begin
     # (after the complex routes refuse or prove the integral not elementary: real mode's answer, checked at every sign
     # pattern, as one ComplexSpecialTerm that evaluates those functions by their complex versions)

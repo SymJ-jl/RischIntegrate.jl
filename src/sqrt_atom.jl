@@ -216,9 +216,11 @@ function sqrt_atom_expr(fe, xs::Symbol; verify::Bool = true)
                 c = bs == xs ? nothing : (iscall(bs, :*, 2) && bs.args[3] == xs && !has_x(bs.args[2], xk)) ? bs.args[2] :
                     (iscall(bs, :*, 2) && bs.args[2] == xs && !has_x(bs.args[3], xk)) ? bs.args[3] : false
                 c === false && return nothing
-                # (c^p κ^p as one symbol: the tower takes no symbolic power of a constant)
+                # (one symbol for the constant (c x)^p e^(-p A/k): the tower takes no symbolic power of a constant. Not
+                # c^p κ^p, which is (c x)^p e^(-p A/k) for c, x > 0 only: off them the principal powers differ by
+                # e^(2πi p j), and complex mode refused the answer at every other sign pattern; 2026-12-13, sample 1187)
                 K = gensym("K")
-                opq[K] = c === nothing ? :($κx ^ $p) : :($c ^ $p * $κx ^ $p)
+                opq[K] = :($bs ^ $p * exp(-($p) * $A / $k))
                 :($K * exp($p * $Tw / $k))
             end
         end
