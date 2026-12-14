@@ -60,11 +60,12 @@ mutable struct CallState
     an_active::Bool              # step AN: the arguments of exp, sin, cos, b^u normalized
     rf_calls::Int                # complex mode's real-first runs so far in this call (complex_output.jl)
     rf_cache::Any                # their results, by integrand (nothing, or a Dict made on first use)
+    gcd_cache::Any               # large nontrivial gcds over CF constants, by (a, b) (nothing, or a Dict made on first use)
     deadline::UInt64             # `timeout`: time_ns() from which the call throws TimedOut (typemax: none)
     limit::Float64               # the timeout itself, for the TimedOut message
 end
 CallState() = CallState(false, false, false, false, 0, false, false, 0, 0, false, 0, false, false, false, false, false,
-                        false, 0, false, false, false, 0, false, false, false, false, false, 0, 0, 0, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, 0, nothing, typemax(UInt64), Inf)
+                        false, 0, false, false, false, 0, false, false, false, false, false, 0, 0, 0, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, 0, nothing, nothing, typemax(UInt64), Inf)
 
 const CALL_STATE = Base.ScopedValues.ScopedValue{Union{Nothing,CallState}}(nothing)
 const CALL_DOMAIN = Base.ScopedValues.ScopedValue{Union{Nothing,Symbol}}(nothing)
