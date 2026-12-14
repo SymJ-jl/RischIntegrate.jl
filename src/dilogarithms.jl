@@ -52,7 +52,11 @@ qconj(x::QSB{D,B}) where {D,B} = QSB{D,B}(x.a, -x.b)
 struct DilogGroup
     terms::Vector{Any}
     deriv::Any
+    # (real mode inside complex mode: Σ eⱼ log(aⱼ x + bⱼ) differs from θ = log u by κ ∈ 2πiℤ, locally constant, off ℝ;
+    # the group's answer then has κ ∫ (ρ/(x - c)) added, `corr(b)` the terms (κ, ∫ ρ/(x - c)), or nothing)
+    corr::Any
 end
+DilogGroup(terms, deriv) = DilogGroup(terms, deriv, nothing)
 
 # Step DC: a factor Q = (x - α)² + β² of u with complex roots c, c̄ = α ± iβ (α, β² ∈ ℚ; log(u² + 2), log(u² + u + 1)
 # after u = sinh x, Rubi 201, 202). With poles of r at c, c̄ (residues γ, γ̄), ∫ log Q (γ/(x - c) + γ̄/(x - c̄)) is
@@ -136,12 +140,13 @@ function dilog_split(T::Tower, i::Int, p::UPoly)
     simple = zero(r)
     θ = frac(xpoly(T.Ts[1]))
     # the terms for one pole (pair) over the factors, as one term (one factor) or a DilogGroup
-    function add!(mkterm, rs)
+    function add!(mkterm, rs, logpart = nothing)
         ts = Any[mkterm(a, b, e) for (a, b, e) in facs]
         any(isnothing, ts) && return
         simple = simple + rs
         dv = liftto(T, rs, 1) * θ
-        push!(terms, single ? ts[1](dv) : DilogGroup(Any[t(nothing) for t in ts], dv))
+        corr = logpart === nothing ? nothing : (bd -> (dilog_kappa(bd, T.levels[1].arg, facs), logpart(bd)))
+        push!(terms, single ? ts[1](dv) : DilogGroup(Any[t(nothing) for t in ts], dv, corr))
     end
     # a pole c of order μ ≥ 2: the parts cⱼ/(x - c)ʲ, j ≥ 2, by parts, θ cⱼ/(x - c)ʲ = (Eⱼ θ)′ - Eⱼ θ′ with
     # Eⱼ = -cⱼ/((j - 1)(x - c)^(j-1)): Eⱼ θ joins the answer (`extra`), -Eⱼ θ′ the rational coefficient (`rat0`)
@@ -183,7 +188,7 @@ function dilog_split(T::Tower, i::Int, p::UPoly)
         # K = a c + b = 0, log(a s)/s: elementary for one factor (the normal algorithm), ½ log²(a s) in a group
         add!((a, b, e) -> (a isa ConjFactor || (single && iszero(a * conv(c) + b))) ? nothing :
                           (dv -> DilogTerm(conv(e * ρ), a, b, conv(c), dv)),
-             frac(UPoly{C}(C[ρ]), lin))
+             frac(UPoly{C}(C[ρ]), lin), bd -> mk(bd, :*, cterm(bd, ρ), mk(bd, :log, poly_term(bd, lin))))
     end
     # pairs of poles c, c̄ = cr ± i ci: with r over ℚ the roots in ℚ(i) (the log's a, b may have parameters); over
     # ℚ(a, …) the quadratic factors of D1 with -Δ a square (atan(x - a): poles a ± i)
@@ -195,7 +200,7 @@ function dilog_split(T::Tower, i::Int, p::UPoly)
                           a isa ConjFactor ?                # the pole is a root of the factor itself (step DC)
                           ((C === Q && a.α == cr && a.b2 == ci * ci) ? (dv -> DilogConjTerm(QS{-1}(ρr, ρi), ci, a, e, dv)) : nothing) :
                           (dv -> DilogPairTerm(cfromQ(C, Q(e)) * ρr, cfromQ(C, Q(e)) * ρi, a, b, cr, ci, dv)),
-             frac(num_, den_))
+             frac(num_, den_), bd -> dilog_pair_logs(bd, cr, ci, ρr, ρi))
     end
     rq(c) = C === Q ? c : crational(c)
     if all(c -> rq(c) !== nothing, D1.c) && all(c -> rq(c) !== nothing, r.num.c)
@@ -292,6 +297,9 @@ function dilog_term(b::Builder, q::DilogTerm)
     end
     Kr = crational(K)
     Ks = Kr !== nothing ? Int(sign(Kr)) : K isa QSB ? Int(sign(qs_float(K))) : oracle_sign(K, b.consts)
+    # (real mode inside complex mode: Rubi's form for every K, whose jumps off ℝ are constants, as for a pair of poles
+    # in dilog_pair_term; the forms for one sign of K write log(s²) and ½ log²(a s), which hold for real s)
+    REAL_FIRST_CALL[] && (Ks = nothing)
     if Ks === nothing
         # the sign of K not proven: with v = a x + b, log v · log(1 - v/K) + Li₂(v/K) (Rubi's form; derivative
         # ρ θ/(x - c) where v/K < 1, no case on K's sign: on all of v > 0 for K < 0, between v = 0 and the pole for
@@ -316,7 +324,32 @@ function dilog_term(b::Builder, q::DilogTerm)
 end
 
 qs_float(x::QS{D}) where {D} = Float64(x.a) + Float64(x.b) * sqrt(Float64(D))
-dilog_group_term(b::Builder, q::DilogGroup) = mk(b, :+, Any[dilog_out(b, t) for t in q.terms]...)
+function dilog_group_term(b::Builder, q::DilogGroup)
+    ts = Any[dilog_out(b, t) for t in q.terms]
+    if REAL_FIRST_CALL[] && q.corr !== nothing
+        κ, L = q.corr(b)
+        push!(ts, mk(b, :*, κ, L))
+    end
+    mk(b, :+, ts...)
+end
+# κ = log u - Σ eⱼ log(aⱼ x + bⱼ) (u = l ∏ (aⱼ x + bⱼ)^eⱼ, a factor (x - α)² + β² kept whole), 0 on the real line where
+# every factor is positive, in 2πiℤ elsewhere
+function dilog_kappa(b::Builder, u, facs)
+    ts = Any[mk(b, :log, frac_term(b, u))]
+    for (a, c0, e) in facs
+        v = a isa ConjFactor ? poly_term(b, UPoly{Q}(Q[a.α^2 + a.b2, -2a.α, 1])) : poly_term(b, UPoly{typeof(a)}([c0, a]))
+        push!(ts, mk(b, :*, b.lift(-e), mk(b, :log, v)))
+    end
+    mk(b, :+, ts...)
+end
+# ρ log(x - c) + ρ̄ log(x - c̄), c = cr + i ci, ρ = ρr + i ρi
+function dilog_pair_logs(b::Builder, cr, ci, ρr, ρi)
+    I = mk(b, :sqrt, b.lift(-1))
+    cx(r, i) = iszero(i) ? cterm(b, r) : (it = isone(i) ? I : mk(b, :*, cterm(b, i), I);
+                                          iszero(r) ? it : mk(b, :+, cterm(b, r), it))
+    one(s) = mk(b, :*, cx(ρr, s * ρi), mk(b, :log, mk(b, :+, b.x, mk(b, :*, b.lift(-1), cx(cr, s * ci)))))
+    mk(b, :+, one(1), one(-1))
+end
 dilog_out(b::Builder, q::DilogTerm) = dilog_term(b, q)
 dilog_out(b::Builder, q::DilogPairTerm) = dilog_pair_term(b, q)
 dilog_out(b::Builder, q::DilogQuadTerm) = dilog_quad_term(b, q)
@@ -363,6 +396,22 @@ function dilog_pair_term(b::Builder, q::DilogPairTerm)
     lv = mk(b, :log, vt)
     ρr, ρi = q.ρr, q.ρi
     sc(c, t) = isone(c) ? t : mk(b, :*, cterm(b, c), t)
+    # (real mode inside complex mode: the two terms of the pair, ρ (log v log(1 - v/K) + Li₂(v/K)) at K and ρ̄ at K̄, as
+    # Rubi writes them. The real form merges log(1 - v/K) + log(1 - v/K̄) into one logarithm and the two Li₂ into
+    # their real and imaginary parts, which hold for real v only: off ℝ the merged logarithm differs by 2πi k, times
+    # log v; 2026-12-13, sample 11, log(1 + eˣ)/(1 + e^(2x)). Each term's jumps are constants: log(1 - w) jumps by
+    # 2πi across w > 1 where Li₂(w) jumps by 2πi log w)
+    if REAL_FIRST_CALL[]
+        I = mk(b, :sqrt, b.lift(-1))
+        cx(r, i) = iszero(i) ? cterm(b, r) : (it = isone(i) ? I : mk(b, :*, cterm(b, i), I);
+                                              iszero(r) ? it : mk(b, :+, cterm(b, r), it))
+        function one_pole(s)
+            vK = mk(b, :/, vt, cx(Kr, s * Ki))
+            core = mk(b, :+, mk(b, :*, lv, mk(b, :log, mk(b, :+, b.lift(1), mk(b, :*, b.lift(-1), vK)))), mk(b, :li2, vK))
+            (iszero(ρi) && isone(ρr)) ? core : mk(b, :*, cx(ρr, s * ρi), core)
+        end
+        return mk(b, :+, one_pole(1), one_pole(-1))
+    end
     ts = Any[]
     if !iszero(ρr)                                      # ρr log v log(((v - Kr)² + Ki²)/|K|²)
         w = UPoly{C}(C[q.b - Kr, q.a])

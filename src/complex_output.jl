@@ -29,7 +29,19 @@ function complex_zero_args(t, xk::String)
 end
 
 has_log_of_exp(t) = safe_iscall(t) && !isempty(arguments(t)) &&
-    ((opname(operation(t)) === :log && has_op(arguments(t)[1], :exp)) || any(has_log_of_exp, arguments(t)))
+    ((opname(operation(t)) === :log && has_exp_factor(arguments(t)[1])) || any(has_log_of_exp, arguments(t)))
+# (an exponential as a factor of u: exp(v), a product or quotient with one, its power, or a sum whose every term has
+# one, e^x + e^(2x) = eˣ (1 + eˣ); not log(1 + eˣ), which real mode keeps as a logarithm, 2026-12-13, sample 11 had no
+# real-first run for it)
+function has_exp_factor(u)
+    safe_iscall(u) && !isempty(arguments(u)) || return false
+    op, as = opname(operation(u)), arguments(u)
+    op === :exp && return true
+    op in (:*, :/) && return any(has_exp_factor, as)
+    op === :^ && return has_exp_factor(as[1])
+    (op === :+ || op === :-) && return all(has_exp_factor, as)
+    false
+end
 
 # the real-mode answer of f when it is a term (no RootSum), else nothing. Real mode runs on Expr with the package's
 # own builder, in a :real scope of its own, and the answer is rebuilt in the caller's term type outside it: the
