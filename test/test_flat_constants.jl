@@ -87,3 +87,28 @@ end
         end
     end
 end
+
+# a large nontrivial gcd over CF is kept for the rest of the call (sample 2616 divided the same degree-20 pair out five
+# times in each of two substitutions, 5 s each), and only inside a call
+@testset "CF: gcd cache within a call" begin
+    F = Risch.CF{Risch.Q}
+    t1, t2 = Risch.cf_gen(F, 1), Risch.cf_gen(F, 2)
+    c(q) = Risch.cfromQ(F, Risch.Q(q))
+    P = Risch.UPoly{F}
+    lin(u, v) = P([u, v])                       # u + v x
+    pw(p, n) = prod(p for _ in 1:n)
+    g = pw(lin(t1, c(1)), 5) * lin(t2, c(1))                # (x + t₁)⁵ (x + t₂)
+    A = g * pw(lin(c(1), c(1)), 4) * lin(c(2), c(1))        # degree 11
+    B = g * pw(lin(c(3), c(1)), 3) * lin(c(-1), c(1))       # degree 10
+    @test Risch.degree(A) + Risch.degree(B) >= Risch.GCD_CACHE_DEGREE
+    plain = Risch.cf_gcd(A, B, Risch.image_gcd_degree(A, B))
+    @test Risch.degree(plain) == 6
+    Risch.in_call_state() do
+        s = Risch.CALL_STATE[]
+        @test gcd(A, B) == plain
+        @test s.gcd_cache !== nothing && haskey(s.gcd_cache, (A, B))
+        n = length(s.gcd_cache)
+        @test gcd(A, B) == plain && length(s.gcd_cache) == n      # (the second time from the cache)
+    end
+    @test gcd(A, B) == plain && Risch.DIRECT_STATE.gcd_cache === nothing
+end

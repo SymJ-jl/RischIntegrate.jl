@@ -147,8 +147,17 @@ function Base.gcd(a::UPoly{CF{B}}, b::UPoly{CF{B}}) where {B}
     (degree(a) <= 0 || degree(b) <= 0) && return euclid_gcd(a, b)
     d = image_gcd_degree(a, b)
     d == 0 && return one(a)
-    d === nothing || d == min(degree(a), degree(b)) ? euclid_gcd(a, b) : guarded_gcd(a, b)
+    degree(a) + degree(b) < GCD_CACHE_DEGREE && return cf_gcd(a, b, d)
+    s = CALL_STATE[]
+    s === nothing && return cf_gcd(a, b, d)
+    s.gcd_cache === nothing && (s.gcd_cache = Dict{Any,Any}())
+    get!(() -> cf_gcd(a, b, d), s.gcd_cache, (a, b))
 end
+cf_gcd(a, b, d) = d === nothing || d == min(degree(a), degree(b)) ? euclid_gcd(a, b) : guarded_gcd(a, b)
+# (a nontrivial gcd of degrees adding to this or more is kept for the rest of the call: a parametric integrand repeats
+# the same quotient, and parse_tower divides it out each time; 2026-12-14, sample 2616's two substitutions each divided
+# the same pair of degree-20 polynomials five times, 5 s each)
+const GCD_CACHE_DEGREE = 12
 function image_gcd_degree(a::UPoly{CF{B}}, b::UPoly{CF{B}}) where {B}
     im_(p) = (cs = map(cimage, p.c); (any(isnothing, cs) || iszero(cs[end])) ? nothing : UPoly{B}(B[c for c in cs]))
     ia = im_(a)
