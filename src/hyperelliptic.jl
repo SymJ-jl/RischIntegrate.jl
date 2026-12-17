@@ -623,16 +623,27 @@ function hyp_count2(ap::UPoly{ModP})
     n + (isodd(degree(ap)) ? 1 : 2)                     # lc ∈ 𝔽_p is a square in 𝔽_{p²}
 end
 
-# the least N among `cand` with N·Δ̄ principal over 𝔽_p (Δ̄ from pts = [(α, β, n)], points (α, β) ∈ 𝔽_p²);
+# the size cap of the systems of `hyp_order_modp` (p and q together have at most this many coefficients)
+const HYP_ORDER_MAXSIZE = 2500
+
+# does the system for N·Δ̄ (points with multiplicities ns) fit under the cap? Its size grows with N.
+function hyp_order_fits(na::Int, ns, ninf::Int, N::Int)
+    dp, dq, _, _ = hyp_shape(na, [1 for _ in ns], ns, ninf, N)
+    dp + dq + 2 <= HYP_ORDER_MAXSIZE
+end
+
+# the least N among `cand` (increasing) with N·Δ̄ principal over 𝔽_p (Δ̄ from pts = [(α, β, n)], points (α, β) ∈ 𝔽_p²);
 # nothing if none, :toolarge past the size cap. sp: the series of y at ∞ mod p (if ninf ≠ 0).
-function hyp_order_modp(ap::UPoly{ModP}, pts, ninf::Int, lp, sp, cand; maxsize::Int = 2500)
+function hyp_order_modp(ap::UPoly{ModP}, pts, ninf::Int, lp, sp, cand)
     na = degree(ap)
     x = xpoly(ModP)
     res = [(x - UPoly{ModP}([α]), n, UPoly{ModP}([β])) for (α, β, n) in pts]
+    ns = [n for (_, _, n) in pts]
     for N in cand
-        dp, dq, conds, es = hyp_shape(na, [1 for _ in pts], [n for (_, _, n) in pts], ninf, N)
+        check_deadline()
+        hyp_order_fits(na, ns, ninf, N) || return :toolarge
+        dp, dq, conds, es = hyp_shape(na, [1 for _ in pts], ns, ninf, N)
         (dp < 0 && dq < 0) && continue
-        dp + dq + 2 > maxsize && return :toolarge
         cols = hyp_divisor_cols(ap, res, es, conds, sp, lp, dp, dq)
         isempty(nullspace_cols(cols, length(cols))) || return N
     end
@@ -657,10 +668,18 @@ function hyp_torsion_order(a::QX, ninf::Int, ptsfun; nprimes::Int = 2, pmax::Int
             pl === nothing && return nothing
             pts, lp = pl
             nJ = g == 1 ? hyp_count1(ap) : g == 2 ? (hyp_count1(ap)^2 + hyp_count2(ap)) ÷ 2 - p : 0
-            cand = nJ > 0 ? sort!(Int.(divisors(big(nJ)))) : collect(1:floor(Int, (sqrt(p) + 1)^(2g)))
+            # (a range, not a vector: for genus 7, y² = 1 + x¹⁶, the Weil bound is 7·10⁷ at p = 7)
+            cand = nJ > 0 ? sort!(Int.(divisors(big(nJ)))) : 1:Int(min(floor(big(sqrt(p) + 1)^(2g)), typemax(Int)))
             sp = ModP[]
             if ninf != 0
-                for c in hyp_sqrt_series(a, 2 * maximum(cand) * abs(ninf) + 2, Q(1, 2))
+                # the series of y only as far as the largest N whose system fits under the size cap
+                ns = [n for (_, _, n) in pts]
+                Nmax = 0
+                for N in cand
+                    hyp_order_fits(degree(a), ns, ninf, N) || break
+                    Nmax = N
+                end
+                for c in hyp_sqrt_series(a, 2 * Nmax * abs(ninf) + 2, Q(1, 2))
                     m = modp(c)
                     m === nothing && return nothing
                     push!(sp, m)
