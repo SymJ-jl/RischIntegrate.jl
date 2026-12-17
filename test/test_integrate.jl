@@ -666,6 +666,14 @@ function run_tests(x, evalat, name)
                 @test antiderivative_ok(F, f, a, evalat)
             end
         end
+        # genus 7 and 11: the bound on the order mod p (7·10⁷ and more) is not the size of anything computed (Rubi's
+        # 1.1.3.4 #1259 took 64 GB)
+        for f in (x^15 * sqrt(x^16 + 1) / (1 - x^16), x^31 * sqrt(x^16 + 1) / (1 - x^16), x^23 * sqrt(x^24 + 1) / (1 - x^24))
+            F = Risch.risch_integrate(f, x)
+            for a in (1.1, 1.2)
+                @test antiderivative_ok(F, f, a, evalat)
+            end
+        end
         # residues of degree > 4: not yet
         @test_throws Risch.RischNotImplemented Risch.risch_integrate(1 / ((x^3 + 2) * sqrt(x^3 + 1)), x)
     end
