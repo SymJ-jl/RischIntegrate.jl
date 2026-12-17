@@ -4951,6 +4951,24 @@ end
         @test abs((ev(F, big(x0) + h) - ev(F, big(x0) - h)) / 2h - v) <= big"1e-20" * max(1, abs(v))
     end
     @test m >= 8
+    # √p and p both in f: step SE before the usual route (50 s for x⁶ atanh, over ℚ(√e, e, d)), even powers of s put
+    # back as powers of p, and a NotElementary of step SE stands
+    occurs(t, u) = t == u || (t isa Expr && any(a -> occurs(a, u), t.args))
+    for g in (:(x ^ 6 * atanh((x * sqrt(e)) / sqrt(d + e * x ^ 2))), :(atanh((x * sqrt(e)) / sqrt(d + e * x ^ 2)) / x ^ 4),
+              :(sqrt(e) / (x * sqrt(e + d * x ^ 2))),
+              :(asin(sqrt(e) * x) / (1 - e * x ^ 2) ^ (3 / 2)))            # (was refused)
+        F = Risch.risch_integrate(g, :x; build = build, lift = identity, timeout = 40)
+        @test F isa Expr && !occurs(F, :(sqrt(e) ^ 2))
+        for (d, e) in ((1.3, 0.7), (0.8, 2.1)), x0 in (0.3, 0.6)
+            ev(t, y) = evb_pz(t, Dict(:x => y, :d => d, :e => e))
+            v = ev(g, big(x0))
+            @test abs((ev(F, big(x0) + h) - ev(F, big(x0) - h)) / 2h - v) <= big"1e-20" * max(1, abs(v))
+        end
+        @test Risch.risch_integrate(g, :x; build = Risch.expr_build, lift = identity, domain = :complex, timeout = 40) isa Expr
+    end
+    g = :(erf(sqrt(e) * x) * exp(-e * x ^ 2))              # (√π erf(√e x)²/(4√e); was a wrong NotElementary)
+    @test Risch.numeric_antiderivative(g, Risch.risch_integrate(g, :x; build = build, lift = identity), "x")
+    @test_throws Risch.NotElementary Risch.risch_integrate(:(atanh((x * sqrt(e)) / sqrt(d + e * x ^ 2)) / x), :x; build = build, lift = identity)
 end
 
 @testset "Step TN: w = p + q tan L for a symbolic power" begin

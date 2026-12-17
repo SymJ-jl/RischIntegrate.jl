@@ -1158,11 +1158,13 @@ integrate_trig_log_imag(f, x; build = nothing, lift = nothing, verify::Bool = tr
 # step SE: a parameter p (a symbol) under a square root, √p, in f is s² with s a new symbol, √p = s: then the field
 # knows s² = p, which as the opaque √p it did not (x⁶ atanh(√e x/√(d + e x²)): 1 - u² had a denominator that vanishes
 # identically, sample 2843). An identity for every p (s = √p, principal); s is put back as √p. Expr in and out;
-# nothing when f has no such root
-function param_square_expr(f, xs::Symbol; verify::Bool = true)
+# nothing when f has no such root. `both`: only when f has p outside a √p too, the relation s² = p then in f itself
+function param_square_expr(f, xs::Symbol; verify::Bool = true, both::Bool = false)
     xk = string(xs)
     ps = Symbol[]
+    bare = Symbol[]
     function scan(t)
+        t isa Symbol && push!(bare, t)
         t isa Expr || return
         if t.head === :call && ((t.args[1] === :sqrt && length(t.args) == 2) ||
                                 (t.args[1] === :^ && length(t.args) == 3 && leaf_rational(t.args[3]) == 1//2))
@@ -1175,7 +1177,7 @@ function param_square_expr(f, xs::Symbol; verify::Bool = true)
         foreach(scan, t.args)
     end
     scan(f)
-    isempty(ps) && return nothing
+    (isempty(ps) || (both && isempty(intersect(ps, bare)))) && return nothing
     ss = Dict(p => gensym(string(p)) for p in ps)
     function rw(t)
         t isa Symbol && haskey(ss, t) && return :($(ss[t]) ^ 2)
@@ -1189,16 +1191,28 @@ function param_square_expr(f, xs::Symbol; verify::Bool = true)
     G = try
         risch_integrate(rw(f), xs; build = expr_build, lift = identity, verify = verify)
     catch e
-        (e isa RischNotImplemented || e isa NotElementary) || rethrow()
+        # (`both`, before the usual route: NotElementary is decided with the relation known, and stands)
+        (e isa RischNotImplemented || (both ? e isa RischError : e isa NotElementary)) || rethrow()
         nothing
     end
     (G === nothing || G isa IntegralWithRootSums) && return nothing
-    subst_symbols(G, Dict(s => :(sqrt($p)) for (p, s) in ss))
+    sp = Dict(s => p for (p, s) in ss)
+    function back(t)                                   # s^(2k) = p^k, s = √p
+        t isa Symbol && return haskey(sp, t) ? :(sqrt($(sp[t]))) : t
+        t isa Expr || return t
+        if t.head === :call && t.args[1] === :^ && length(t.args) == 3 && haskey(sp, t.args[2]) &&
+           t.args[3] isa Integer && iseven(t.args[3])
+            p, k = sp[t.args[2]], t.args[3] ÷ 2
+            return k == 1 ? p : :($p ^ $k)
+        end
+        Expr(t.head, Any[back(a) for a in t.args]...)
+    end
+    back(G)
 end
 
-integrate_param_square(f, x; build = nothing, lift = nothing, verify::Bool = true) =
+integrate_param_square(f, x; build = nothing, lift = nothing, verify::Bool = true, both::Bool = false) =
     integrate_rewritten_expr(f, x, (fe, xs) -> nothing, SE_ACTIVE; build = build, lift = lift, verify = verify,
-                             answer = (fe, xs) -> param_square_expr(fe, xs; verify = verify))
+                             answer = (fe, xs) -> param_square_expr(fe, xs; verify = verify, both = both))
 
 # step LV: u = p + q x for a linear polynomial p + q x (p ≠ 0, a parameter in p or q) written in f: x = (u - p)/q,
 # dx = du/q, and u put back as p + q x. Each linear α + β x written in f becomes (α - β p/q) + (β/q) u in the field,

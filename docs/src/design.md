@@ -188,7 +188,9 @@ factor ``e^{iπk}``, so such a power is refused: ``(a + bx)^n/(-a - bx)^n``. A r
 parameter, ``\sqrt{-1/n^2}``, is an opaque constant whose square the field does not know; an answer that
 divides by ``1/n^2 + \sqrt{-1/n^2}^2`` (a hidden zero) is caught numerically and refused (step HZ: with such
 a radical in the integrand, the outermost answer is evaluated at three generic points, and refused when it is
-``10^8`` times larger than the integrand at two of them). Steps RL, EL and EC write ``\log|w|`` where the
+``10^8`` times larger than the integrand at two of them). A parameter under a square root,
+``\sqrt{p}``, is then written as ``s`` and ``p`` as ``s^2`` (step SE); when the integrand has both ``\sqrt{p}`` and
+``p``, as ``x^6 \operatorname{atanh}(\sqrt{e}\,x/\sqrt{d + e x^2})``, step SE comes first. Steps RL, EL and EC write ``\log|w|`` where the
 real domain of a substitution is known. With an oracle, the arguments of the logs that are summands
 of the answer are asked about too (`oracle_real_logs`, after the answer is checked): `-1`, on the
 caller's domain (assumptions about ``x``), gives ``\log(-w)``, real there (``\tfrac12 \log(1 -
