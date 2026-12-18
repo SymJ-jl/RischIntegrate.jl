@@ -139,7 +139,6 @@ function mr_direct(f, x; build = nothing, lift = nothing, verify::Bool = true, o
         kr = to_real(ca * inv(I))
         k = kr === nothing ? nothing : kr isa Q ? kr : crational(kr)
         k === nothing && return nothing
-        U_ok(f) = all(u -> f(u) == u, values(Uθ))
         cosk(Rp) = (:cos, sym_to_s(Rp * frac(scale(-2 * I, θp), θp^2 - one(P))), u -> sym_to_s(u),
                     (θel + one1 / θel) * li(inv(two)), Rp)
         sink(Rp) = (:sin, sym_to_s(θscale(Rp * frac(scale(two, θp), θp^2 + one(P)), I)), u -> sym_to_s(θscale(u, I)),
@@ -147,12 +146,13 @@ function mr_direct(f, x; build = nothing, lift = nothing, verify::Bool = true, o
         onep = frac(P(C[one(C), zero(C), one(C)]))
         tank(Rp) = (:tan, tan_to_s(Rp), u -> (v = tan_to_s(u); v === nothing ? nothing : v * onep),
                     li(-I) * (θel * θel - one1) / (θel * θel + one1), Rp)
-        okc, oks, okt = U_ok(u -> θinv(u, one(C))), U_ok(u -> θinv(u, -one(C))), U_ok(u -> θscale(u, -one(C)))
-        if θinv(R, one(C)) == -R && okc                 # s = cos kx
+        okc, oks, okt = all(u -> θinv_is(u, one(C), 1), values(Uθ)), all(u -> θinv_is(u, -one(C), 1), values(Uθ)),
+                         all(u -> θscale_is(u, -one(C)), values(Uθ))   # cross products, no gcds
+        if okc && θinv_is(R, one(C), -1)                # s = cos kx
             push!(pieces, cosk(R))
-        elseif θinv(R, -one(C)) == -R && oks            # s = sin kx
+        elseif oks && θinv_is(R, -one(C), -1)           # s = sin kx
             push!(pieces, sink(R))
-        elseif θscale(R, -one(C)) == R && okt           # s = tan kx
+        elseif okt && θscale_is(R, -one(C))            # s = tan kx
             push!(pieces, tank(R))
         elseif okc && oks && okt
             # Bioche's three involutions together: R dx = (cos piece) + (sin piece) + (tan piece), each
