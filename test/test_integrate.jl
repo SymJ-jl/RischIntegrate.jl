@@ -2036,6 +2036,11 @@ end
             @test isapprox(real(ev(F, complex(x0 + 1e-6)) - ev(F, complex(x0 - 1e-6))) / 2e-6, real(ev(f, complex(x0))); rtol = 1e-5)
         end
     end
+    # Bioche's symmetries of R(θ) checked by cross products, not by reducing R(1/θ): with the constants
+    # cos c, sin c, a, b, A, B its gcds ran past 60 s and 3 GB (RUBI 49965 and 51448 past 5 GB)
+    @test_throws Risch.RischNotImplemented Risch.risch_integrate(
+        :((A + B * sec(c + x)) / (cos(c + x) ^ (7 // 2) * (a + b * sec(c + x)) ^ 3)), :x;
+        build = build, lift = identity, timeout = 60.0)
 end
 
 # step PW: radicands that are perfect powers at a finer monomial (1 + sin x = (cos(x/2) + sin(x/2))², eˣ)
