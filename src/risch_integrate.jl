@@ -262,6 +262,16 @@ end
     if verify && RISCH_DEPTH[] == 0 && !OUTER_CHECK[] && has_opaque_radical(f, string(x))
         OUTER_CHECK[] = true
         F = try
+            # (both √p and p in f: step SE first. With √p opaque, sample 2843 took 50 s over ℚ(√e, e, d) for an answer
+            # with a hidden zero; over ℚ(s, d) it takes 0.1 s)
+            G = try
+                integrate_param_square(f, x; build = build, lift = lift, verify = verify, both = true)
+            catch e
+                # (a term type without a special function of the answer: the usual route's fallback)
+                (e isa MethodError && any(fn -> e.f === fn, SPECIAL_FNS) && !(f isa Expr)) || rethrow()
+                nothing
+            end
+            (G === nothing || hidden_zero(f, G, string(x))) || return G
             risch_integrate(f, x; build = build, lift = lift, verify = verify)
         finally
             OUTER_CHECK[] = false
