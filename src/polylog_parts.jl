@@ -4,7 +4,7 @@
 #   ∫ logʲ(x) Liₙ(w x)/x = Σ_{l=0..j} (-1)ˡ j!/(j-l)! log^(j-l)(x) Li_{n+1+l}(w x),
 # and L is one of
 #   atan(c x) = Im Li₁(i c x),   log(a + b x) = log a - Li₁(-(b/a) x) (a > 0),   li2(c x) = Li₂(c x),
-# printed with impolylog(m, c x, π/2) = Im Liₘ(i c x), li2 and repolylog(m, y, 0) = Liₘ(y) (y < 1).
+# printed with impolylog(m, c x, π/2) = Im Liₘ(i c x), repolylog(m, y, 0) = Liₘ(y) (y < 1) for log, and polylog for li2.
 # ---------------------------------------------------------------------------
 
 # the factors of a product t^e as (factor, exponent) pairs
@@ -61,10 +61,12 @@ function try_log_polylog(f, x; build = nothing, lift = nothing, verify::Bool = t
     wx(q) = isone(q) ? bd.x : mk(bd, :*, cterm(bd, q), bd.x)
     lx = mk(bd, :log, bd.x)
     lxp(p) = p == 0 ? nothing : p == 1 ? lx : mk(bd, :^, lx, bd.lift(p))
-    # (sign, Liₘ term): Liₘ(w x) for li2, -Liₘ(w x) for log, Im Liₘ(i w x) for atan
+    # (sign, Liₘ term): Liₘ(w x) for li2, -Liₘ(w x) for log, Im Liₘ(i w x) for atan. For li2, Liₘ itself: li2(w x) is
+    # complex where w x > 1, and Re Liₘ's derivative is Re Li₂ there (∫ li2(e^(-2u)) of (c + d x)³ csch²(a + b x),
+    # Rubi 59209, kept li2's imaginary part beside it and was wrong for u < 0)
     function polylog(m)
         kind === :atan && return (1, mk(bd, :ImLi, bd.lift(m), wx(w), mk(bd, :*, cterm(bd, Q(1, 2)), bd.lift(π))))
-        t = m == 2 ? mk(bd, :li2, wx(w)) : mk(bd, :ReLi, bd.lift(m), wx(w), bd.lift(0))
+        t = kind === :li2 ? mk(bd, :polylog, bd.lift(m), wx(w)) : mk(bd, :ReLi, bd.lift(m), wx(w), bd.lift(0))
         (kind === :log ? -1 : 1, t)
     end
     terms = Any[]
